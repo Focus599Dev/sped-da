@@ -1155,27 +1155,16 @@ class DanfeV2 extends Danfe
                 $textoPMC   = $hasTagMed ? $this->pExtrairPMC($prod) : '';
 
                 // Cálculo da altura da linha: a célula de tributos tem 4 linhas (mínimo ~10.5mm)
-                $linhasDesc = $this->pGetNumLines($textoDescTotal, $wDescricao, $aFontProd);
-                $hLote = 0;
-                if ($hasTagMed && $textoLotes !== '') {
-                    $linhasLote = substr_count($textoLotes, "\n") + 1;
-                    $hLote = round($linhasLote * 2.3, 2);
-                }
-                $hItem = max(round($linhasDesc * 2.5, 2), $hLote, 10.5);
+                $hItem = $this->pCalcularAlturaItem($thisItem, (float) $wDescricao, $aFontProd, (bool) $hasTagMed);
 
                 $hUsado += $hItem;
 
-                if ($pag != $totpag) {
-                    if ($hUsado >= ($hmax - $hItem) && $i < $totItens) {
-                        $nInicio = $i;
-                        break;
-                    }
-                } else {
-                    if ($hUsado >= $hmax) {
+                if ($hUsado > $hmax && $i > $nInicio) {
+                    if ($pag == $totpag) {
                         $totpag = $totpag + 1;
-                        $nInicio = $i;
-                        break;
                     }
+                    $nInicio = $i;
+                    break;
                 }
 
                 // Linha divisória tracejada
@@ -1248,6 +1237,65 @@ class DanfeV2 extends Danfe
         }
 
         return $oldY + $hmax;
+    }
+
+    /**
+     * Calcula a altura real (em mm) de um item na tabela de produtos da NT 2026.010
+     *
+     * @param \DOMElement $thisItem
+     * @param float $wDescricao
+     * @param array $aFontProd
+     * @param bool $hasTagMed
+     * @return float
+     */
+    protected function pCalcularAlturaItem(\DOMElement $thisItem, float $wDescricao, array $aFontProd, bool $hasTagMed): float
+    {
+        $prod = $thisItem->getElementsByTagName("prod")->item(0);
+        $imposto = $thisItem->getElementsByTagName("imposto")->item(0);
+
+        $cProd = $prod ? $this->pSimpleGetValue($prod, "cProd") : '';
+        $xProd = $prod ? $this->pSimpleGetValue($prod, "xProd") : '';
+        $infAdProd = $this->pSimpleGetValue($thisItem, "infAdProd");
+        $ncm = $prod ? $this->pSimpleGetValue($prod, "NCM") : '';
+
+        $cClassTrib = '';
+        $ibscbsNode = $imposto ? $imposto->getElementsByTagName("IBSCBS")->item(0) : null;
+        if ($ibscbsNode) {
+            $cClassTrib = $this->pSimpleGetValue($ibscbsNode, "cClassTrib");
+        }
+
+        $textoLinha3 = "[NCM " . $ncm . "]";
+        if ($cClassTrib != '') {
+            $textoLinha3 .= " [cClassTrib " . $cClassTrib . "]";
+        }
+
+        $textoDescTotal = $xProd;
+        if ($cProd !== '') {
+            $textoDescTotal .= ($textoDescTotal !== '' ? "\n" : '') . '[COD]: ' . $cProd;
+        }
+
+        $textoDescTotal .= "\n" . $textoLinha3;
+
+        $infoMedRastro = $prod ? $this->pExtrairInfoMedRastro($prod) : '';
+        if ($infoMedRastro !== '') {
+            $textoDescTotal .= "\n" . $infoMedRastro;
+        }
+
+        if ($infAdProd != '') {
+            $textoDescTotal .= "\n" . $infAdProd;
+        }
+
+        $linhasDesc = $this->pGetNumLines($textoDescTotal, $wDescricao, $aFontProd);
+        $hLote = 0.0;
+        if ($hasTagMed && $prod) {
+            $textoLotes = $this->pExtrairLotes($prod);
+            if ($textoLotes !== '') {
+                $linhasLote = substr_count($textoLotes, "\n") + 1;
+                $hLote = round($linhasLote * 2.3, 2);
+            }
+        }
+
+        return (float) max(round($linhasDesc * 2.5, 2), $hLote, 10.5);
     }
 
     /**
@@ -1554,17 +1602,47 @@ class DanfeV2 extends Danfe
             }
         }
 
-        // Estimar paginação baseado na quantidade de itens (mínimo 10.5mm por item na NT 2026.010)
-        $hItemEstimado = 11.0;
+        // Calcular paginação real simulando a altura de cada item (NT 2026.010)
+        $aFontProd = array('font' => $this->fontePadrao, 'size' => 6.5, 'style' => '');
         $totItens = $this->det->length;
-        $itensPag1 = max(floor($hDispo1 / $hItemEstimado), 1);
-        $itensPagSeg = max(floor($hDispo2 / $hItemEstimado), 1);
+        $totPagItens = 1;
+        $hDispoSim = $hDispo1 + 1;
+        $hUsadoSim = $hCabecItens;
+        $wSim = $w;
+        $itensNaPaginaSim = 0;
 
-        if ($totItens > $itensPag1) {
-            $totPag = 1 + ceil(($totItens - $itensPag1) / $itensPagSeg);
-        } else {
-            $totPag = 1;
+        for ($ind = 0; $ind < $totItens; $ind++) {
+            $wDescSim = $hasTagMed ? round($wSim * 0.22, 0) : round($wSim * 0.29, 0);
+            $hItemSim = $this->pCalcularAlturaItem(
+                $this->det->item($ind),
+                (float) $wDescSim,
+                $aFontProd,
+                $hasTagMed
+            );
+
+            if ($hUsadoSim + $hItemSim > $hDispoSim && $itensNaPaginaSim > 0) {
+                $totPagItens++;
+                $hDispoSim = $hDispo2 + 1;
+                $wSim = ($this->orientacao == 'P')
+                    ? $this->wPrint
+                    : ($ind < 2 ? ($this->wPrint - $this->wCanhoto) : $this->wPrint);
+                $wDescSim = $hasTagMed ? round($wSim * 0.22, 0) : round($wSim * 0.29, 0);
+                $hItemSim = $this->pCalcularAlturaItem(
+                    $this->det->item($ind),
+                    (float) $wDescSim,
+                    $aFontProd,
+                    $hasTagMed
+                );
+                $hUsadoSim = $hCabecItens + $hItemSim;
+                $itensNaPaginaSim = 1;
+            } else {
+                $hUsadoSim += $hItemSim;
+                $itensNaPaginaSim++;
+            }
         }
+
+        $totPag = $is_new_page ? ($totPagItens + 1) : $totPagItens;
+        $totPagItensLoop = $totPagItens;
 
         // #####################################################################
         // MONTAGEM PÁGINA 1
@@ -1605,7 +1683,10 @@ class DanfeV2 extends Danfe
         $y = $this->pTransporteDANFE($x, $y + 1);
 
         $nInicial = 0;
-        $y = $this->pItensDANFE($x, $y + 1, $nInicial, $hDispo1, $pag, $totPag, $hCabecItens, $hasTagMed);
+        $y = $this->pItensDANFE($x, $y + 1, $nInicial, $hDispo1, $pag, $totPagItensLoop, $hCabecItens, $hasTagMed);
+        if ($totPagItensLoop > $totPagItens) {
+            $totPag = $is_new_page ? ($totPagItensLoop + 1) : $totPagItensLoop;
+        }
 
         if (!$is_new_page) {
             $y = $this->pDadosAdicionaisDANFE($x, $y, $hdadosadic);
@@ -1620,7 +1701,7 @@ class DanfeV2 extends Danfe
         // #####################################################################
         // PÁGINAS SEGUINTES
         // #####################################################################
-        for ($n = 2; $n <= $totPag; $n++) {
+        for ($n = 2; $n <= $totPagItensLoop; $n++) {
             $this->pdf->setMargins($margEsq, $margSup);
             $this->pdf->addPage($this->orientacao, $this->papel);
             $this->pdf->setLineWidth(0.1);
@@ -1630,7 +1711,7 @@ class DanfeV2 extends Danfe
             $y = $yInic;
 
             $y = $this->pCabecalhoDANFE($x, $y, $n, $totPag);
-            $y = $this->pItensDANFE($x, $y, $nInicial, $hDispo2, $n, $totPag, $hCabecItens, $hasTagMed);
+            $y = $this->pItensDANFE($x, $y, $nInicial, $hDispo2, $n, $totPagItensLoop, $hCabecItens, $hasTagMed);
 
             if ($this->orientacao == 'P') {
                 $this->pRodape($xInic, $y + 4);
@@ -1638,8 +1719,9 @@ class DanfeV2 extends Danfe
                 $this->pRodape($xInic, $this->hPrint + 4);
             }
 
-            if ($n == $totPag && $this->qtdeItensProc < $totItens) {
-                $totPag++;
+            if ($n == $totPagItensLoop && $this->qtdeItensProc < $totItens) {
+                $totPagItensLoop++;
+                $totPag = $is_new_page ? ($totPagItensLoop + 1) : $totPagItensLoop;
             }
         }
 
