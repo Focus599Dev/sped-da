@@ -144,20 +144,14 @@ class Pdf extends FPDF
             $this->bSet .= chr($i);
         }
         $this->cSet="0123456789";
+        $this->setFrom = ["A" => "", "B" => ""];
+        $this->setTo = ["A" => "", "B" => ""];
         for ($i = 0; $i < 96; $i++) {
             // convertendo grupos A & B
-            if (isset($this->setFrom["A"])) {
-                $this->setFrom["A"] .= chr($i);
-            }
-            if (isset($this->setFrom["B"])) {
-                $this->setFrom["B"] .= chr($i + 32);
-            }
-            if (isset($this->setTo["A"])) {
-                $this->setTo["A"] .= chr(($i < 32) ? $i+64 : $i-32);
-            }
-            if (isset($this->setTo["A"])) {
-                $this->setTo["B"] .= chr($i);
-            }
+            $this->setFrom["A"] .= chr($i);
+            $this->setFrom["B"] .= chr($i + 32);
+            $this->setTo["A"] .= chr(($i < 32) ? $i+64 : $i-32);
+            $this->setTo["B"] .= chr($i);
         }
     }
 
@@ -194,9 +188,8 @@ class Pdf extends FPDF
                 if (fmod($made, 2)==1) {
                     $made--;
                 }
-                for ($i=0; $i < $made;
-                $i += 2) {
-                    $crypt .= chr(strval(substr($code, $i, 2)));
+                for ($i=0; $i < $made; $i += 2) {
+                    $crypt .= chr((int) substr($code, $i, 2));
                 }
                     $jeu = "C";
             } else {
