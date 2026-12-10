@@ -580,7 +580,7 @@ class Danfce extends Common
         $xValor = $x + $wColEsq;
         $qtdItens = $this->det->length;
         $vProd = $this->pSimpleGetValue($this->ICMSTot, "vProd");
-        $vNF = $this->pSimpleGetValue($this->ICMSTot, "vNF");
+        $vNFTot = $this->pSimpleGetValue($this->dom->getElementsByTagName("total")->item(0), "vNFTot"); $vNF = ($vNFTot !== '' && $vNFTot !== null) ? $vNFTot : $this->pSimpleGetValue($this->ICMSTot, "vNF");
         $vDesc  = $this->pSimpleGetValue($this->ICMSTot, "vDesc");
         $vTotTrib = $this->pSimpleGetValue($this->ICMSTot, "vTotTrib");
         $texto = "Qtd. Total de Itens";

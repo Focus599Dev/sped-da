@@ -330,7 +330,12 @@ class DanfeSimples extends Common
 
         $aFont = array('font'=>$this->fontePadrao, 'size'=> $this->fonteSize, 'style'=>'');
 
-        $texto = number_format($this->ICMSTot->getElementsByTagName('vNF')->item(0)->nodeValue, 2, ",", ".");
+        $totalNode = $this->dom ? $this->dom->getElementsByTagName('total')->item(0) : null;
+        $vNFTotNode = $totalNode ? $totalNode->getElementsByTagName('vNFTot')->item(0) : null;
+        $valorTotal = ($vNFTotNode && $vNFTotNode->nodeValue !== '' && $vNFTotNode->nodeValue !== null)
+            ? $vNFTotNode->nodeValue
+            : $this->ICMSTot->getElementsByTagName('vNF')->item(0)->nodeValue;
+        $texto = number_format((float) $valorTotal, 2, ",", ".");
 
         $this->pTextBox($w + 3, $y, $w, $h, $texto, $aFont, 'T', 'L', 0, '');
 

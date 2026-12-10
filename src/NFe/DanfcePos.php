@@ -234,7 +234,9 @@ class DanfcePos
      */
     protected function parteV()
     {
-        $vNF = (float) $this->nfce->infNFe->total->ICMSTot->vNF;
+        $vNF = (isset($this->nfce->infNFe->total->vNFTot) && (string) $this->nfce->infNFe->total->vNFTot !== '')
+            ? (float) $this->nfce->infNFe->total->vNFTot
+            : (float) $this->nfce->infNFe->total->ICMSTot->vNF;
         $this->printer->setAlign('L');
         $this->printer->text('QTD. TOTAL DE ITENS' . ' ' . $this->totItens);
         $this->printer->text('VALOR TOTAL            R$ ' . $vNF);

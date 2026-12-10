@@ -1980,14 +1980,42 @@ class Danfe extends Common
      * @param  float $h Valor do imposto
      * @return float Sugestão do $x do próximo imposto
      */
+    /**
+     * Retorna o valor total da nota priorizando total/vNFTot com fallback para ICMSTot/vNF
+     *
+     * @return string
+     */
+    protected function pGetValorTotalNota()
+    {
+        $totalNode = $this->dom ? $this->dom->getElementsByTagName('total')->item(0) : null;
+        if ($totalNode) {
+            $vNFTotNode = $totalNode->getElementsByTagName('vNFTot')->item(0);
+            if ($vNFTotNode && $vNFTotNode->nodeValue !== '' && $vNFTotNode->nodeValue !== null) {
+                return $vNFTotNode->nodeValue;
+            }
+        }
+        $vNFNode = $this->ICMSTot ? $this->ICMSTot->getElementsByTagName('vNF')->item(0) : null;
+        if ($vNFNode && $vNFNode->nodeValue !== '' && $vNFNode->nodeValue !== null) {
+            return $vNFNode->nodeValue;
+        }
+        return '0.00';
+    }
+
     protected function pImpostoDanfeHelper($x, $y, $w, $h, $titulo, $campoImposto)
     {
         $valorImposto = '0, 00';
-        $the_field = $this->ICMSTot->getElementsByTagName($campoImposto)->item(0);
-        if (isset($the_field)) {
-            $the_value = $the_field->nodeValue;
-            if (!empty($the_value)) {
-                $valorImposto = number_format($the_value, 2, ",", ".");
+        if ($campoImposto === 'vNF') {
+            $the_value = $this->pGetValorTotalNota();
+            if ($the_value !== '' && $the_value !== null) {
+                $valorImposto = number_format((float) $the_value, 2, ",", ".");
+            }
+        } else {
+            $the_field = $this->ICMSTot->getElementsByTagName($campoImposto)->item(0);
+            if (isset($the_field)) {
+                $the_value = $the_field->nodeValue;
+                if (!empty($the_value)) {
+                    $valorImposto = number_format($the_value, 2, ",", ".");
+                }
             }
         }
 
@@ -3322,7 +3350,7 @@ class Danfe extends Common
         }
         $texto .= $this->pYmd2dmy($dEmi) . " ";
         $texto .= "VALOR TOTAL: R$ ";
-        $texto .= number_format($this->ICMSTot->getElementsByTagName("vNF")->item(0)->nodeValue, 2, ",", ".") . " ";
+        $texto .= number_format((float) $this->pGetValorTotalNota(), 2, ",", ".") . " ";
         $texto .= "DESTINATÁRIO: ";
         $texto .= $destinatario;
         if ($this->orientacao == 'P') {
