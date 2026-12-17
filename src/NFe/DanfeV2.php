@@ -1051,6 +1051,10 @@ class DanfeV2 extends Danfe
                 $vBcICMS = $icmsNode ? (float)$this->pSimpleGetValue($icmsNode, "vBC") : 0.0;
                 $pICMS = $icmsNode ? (float)$this->pSimpleGetValue($icmsNode, "pICMS") : 0.0;
                 $vICMS = $icmsNode ? (float)$this->pSimpleGetValue($icmsNode, "vICMS") : 0.0;
+                $vBcICMSST = $icmsNode ? (float)$this->pSimpleGetValue($icmsNode, "vBCST") : 0.0;
+                $pICMSST = $icmsNode ? (float)$this->pSimpleGetValue($icmsNode, "pICMSST") : 0.0;
+                $vICMSST = $icmsNode ? (float)$this->pSimpleGetValue($icmsNode, "vICMSST") : 0.0;
+                $exibeICMSST = $hasTagICMSST || $vBcICMSST > 0 || $pICMSST > 0 || $vICMSST > 0;
 
                 // IPI
                 $ipiNode = $imposto ? $imposto->getElementsByTagName("IPI")->item(0) : null;
@@ -1154,8 +1158,8 @@ class DanfeV2 extends Danfe
                 $textoLotes = $hasTagMed ? $this->pExtrairLotes($prod) : '';
                 $textoPMC   = $hasTagMed ? $this->pExtrairPMC($prod) : '';
 
-                // Cálculo da altura da linha: a célula de tributos tem 4 linhas (mínimo ~10.5mm)
-                $hItem = $this->pCalcularAlturaItem($thisItem, (float) $wDescricao, $aFontProd, (bool) $hasTagMed);
+                // Cálculo da altura da linha: a célula de tributos tem 4 linhas (ou 5 com ICMS ST)
+                $hItem = $this->pCalcularAlturaItem($thisItem, (float) $wDescricao, $aFontProd, (bool) $hasTagMed, $exibeICMSST);
 
                 $hUsado += $hItem;
 
@@ -1206,26 +1210,35 @@ class DanfeV2 extends Danfe
                 $colX += $wVlrUnit;
                 $this->pTextBox($colX, $y, $wVlrTotal, $hItem, number_format($vProd, 2, ',', '.'), $aFontSub, 'T', 'R', 0, '', false);
 
-                // Coluna 6: BASES DE CÁLCULO (4 linhas: ICMS, IBS/CBS, IS, IPI)
+                // Coluna 6: BASES DE CÁLCULO (ICMS, [ICMS ST], IBS/CBS, IS, IPI)
                 $colX += $wVlrTotal;
-                $textoBases = "ICMS.........." . number_format($vBcICMS, 2, ',', '.') . "\n"
-                    . "IBS / CBS..." . number_format($vBcIBSCBS, 2, ',', '.') . "\n"
+                $textoBases = "ICMS.........." . number_format($vBcICMS, 2, ',', '.') . "\n";
+                if ($exibeICMSST) {
+                    $textoBases .= "ICMS ST....." . number_format($vBcICMSST, 2, ',', '.') . "\n";
+                }
+                $textoBases .= "IBS / CBS..." . number_format($vBcIBSCBS, 2, ',', '.') . "\n"
                     . "IS................" . number_format($vBcIS, 2, ',', '.') . "\n"
                     . "IPI..............." . number_format($vBcIPI, 2, ',', '.');
                 $this->pTextBox($colX, $y, $wBasesCalc, $hItem, $textoBases, $aFontTrib, 'T', 'L', 0, '', false);
 
-                // Coluna 7: ALÍQUOTAS (3 linhas com 2 tributos: ICMS/CBS, IBS UF/IPI, IBS MUN/IS)
+                // Coluna 7: ALÍQUOTAS (ICMS/CBS, IBS UF/IPI, IBS MUN/IS [, ICMS ST])
                 $colX += $wBasesCalc;
                 $textoAliq = "ICMS..." . $this->pFormatPercent($pICMS) . " / CBS..." . $this->pFormatPercent($pCBS) . "\n"
                     . "IBS UF." . $this->pFormatPercent($pIBSUF) . " / IPI..." . $this->pFormatPercent($pIPI) . "\n"
                     . "IBS MUN." . $this->pFormatPercent($pIBSMun) . " / IS...." . $this->pFormatPercent($pIS);
+                if ($exibeICMSST) {
+                    $textoAliq .= "\nICMS ST." . $this->pFormatPercent($pICMSST);
+                }
                 $this->pTextBox($colX, $y, $wAliquotas, $hItem, $textoAliq, $aFontTrib, 'T', 'L', 0, '', false);
 
-                // Coluna 8: VALOR DOS TRIBUTOS (3 linhas com 2 tributos)
+                // Coluna 8: VALOR DOS TRIBUTOS (ICMS/CBS, IBS UF/IPI, IBS MUN/IS [, ICMS ST])
                 $colX += $wAliquotas;
                 $textoVlrTrib = "ICMS..." . $this->pFormatCurrency($vICMS) . " / CBS..." . $this->pFormatCurrency($vCBS) . "\n"
                     . "IBS UF." . $this->pFormatCurrency($vIBSUF) . " / IPI..." . $this->pFormatCurrency($vIPI) . "\n"
                     . "IBS MUN." . $this->pFormatCurrency($vIBSMun) . " / IS...." . $this->pFormatCurrency($vIS);
+                if ($exibeICMSST) {
+                    $textoVlrTrib .= "\nICMS ST." . $this->pFormatCurrency($vICMSST);
+                }
                 $this->pTextBox($colX, $y, $wVlrTrib, $hItem, $textoVlrTrib, $aFontTrib, 'T', 'L', 0, '', false);
 
                 $y += $hItem;
@@ -1246,9 +1259,10 @@ class DanfeV2 extends Danfe
      * @param float $wDescricao
      * @param array $aFontProd
      * @param bool $hasTagMed
+     * @param bool $hasTagICMSST
      * @return float
      */
-    protected function pCalcularAlturaItem(\DOMElement $thisItem, float $wDescricao, array $aFontProd, bool $hasTagMed): float
+    protected function pCalcularAlturaItem(\DOMElement $thisItem, float $wDescricao, array $aFontProd, bool $hasTagMed, bool $hasTagICMSST = false): float
     {
         $prod = $thisItem->getElementsByTagName("prod")->item(0);
         $imposto = $thisItem->getElementsByTagName("imposto")->item(0);
@@ -1295,7 +1309,9 @@ class DanfeV2 extends Danfe
             }
         }
 
-        return (float) max(round($linhasDesc * 2.5, 2), $hLote, 10.5);
+        $hMinimo = $hasTagICMSST ? 11.5 : 10.5;
+
+        return (float) max(round($linhasDesc * 2.5, 2), $hLote, $hMinimo);
     }
 
     /**
@@ -1588,17 +1604,35 @@ class DanfeV2 extends Danfe
 
         $hDispo2 = $this->hPrint - 10 - $hcabecalho - 4;
 
-        // Verificar se algum item possui tags farmacêuticas (<med> ou <rastro>)
+        // Verificar se algum item possui tags farmacêuticas (<med> ou <rastro>) ou ICMS ST
         $hasTagMed = false;
+        $hasTagICMSST = false;
         for ($ind = 0; $ind < $this->det->length; $ind++) {
-            $prodItem = $this->det->item($ind)->getElementsByTagName("prod")->item(0);
-            if ($prodItem) {
-                $tagMed = $prodItem->getElementsByTagName("med");
-                $tagRastro = $prodItem->getElementsByTagName("rastro");
-                if ($tagMed->length > 0 || $tagRastro->length > 0) {
-                    $hasTagMed = true;
-                    break;
+            $detItem = $this->det->item($ind);
+            if (!$hasTagMed) {
+                $prodItem = $detItem->getElementsByTagName("prod")->item(0);
+                if ($prodItem) {
+                    $tagMed = $prodItem->getElementsByTagName("med");
+                    $tagRastro = $prodItem->getElementsByTagName("rastro");
+                    if ($tagMed->length > 0 || $tagRastro->length > 0) {
+                        $hasTagMed = true;
+                    }
                 }
+            }
+            if (!$hasTagICMSST) {
+                $impostoItem = $detItem->getElementsByTagName("imposto")->item(0);
+                if ($impostoItem) {
+                    if (
+                        $impostoItem->getElementsByTagName("vICMSST")->length > 0
+                        || $impostoItem->getElementsByTagName("vBCST")->length > 0
+                        || $impostoItem->getElementsByTagName("pICMSST")->length > 0
+                    ) {
+                        $hasTagICMSST = true;
+                    }
+                }
+            }
+            if ($hasTagMed && $hasTagICMSST) {
+                break;
             }
         }
 
@@ -1617,7 +1651,8 @@ class DanfeV2 extends Danfe
                 $this->det->item($ind),
                 (float) $wDescSim,
                 $aFontProd,
-                $hasTagMed
+                $hasTagMed,
+                $hasTagICMSST
             );
 
             if ($hUsadoSim + $hItemSim > $hDispoSim && $itensNaPaginaSim > 0) {
@@ -1631,7 +1666,8 @@ class DanfeV2 extends Danfe
                     $this->det->item($ind),
                     (float) $wDescSim,
                     $aFontProd,
-                    $hasTagMed
+                    $hasTagMed,
+                    $hasTagICMSST
                 );
                 $hUsadoSim = $hCabecItens + $hItemSim;
                 $itensNaPaginaSim = 1;
@@ -1683,7 +1719,7 @@ class DanfeV2 extends Danfe
         $y = $this->pTransporteDANFE($x, $y + 1);
 
         $nInicial = 0;
-        $y = $this->pItensDANFE($x, $y + 1, $nInicial, $hDispo1, $pag, $totPagItensLoop, $hCabecItens, $hasTagMed);
+        $y = $this->pItensDANFE($x, $y + 1, $nInicial, $hDispo1, $pag, $totPagItensLoop, $hCabecItens, $hasTagMed, $hasTagICMSST);
         if ($totPagItensLoop > $totPagItens) {
             $totPag = $is_new_page ? ($totPagItensLoop + 1) : $totPagItensLoop;
         }
@@ -1711,7 +1747,7 @@ class DanfeV2 extends Danfe
             $y = $yInic;
 
             $y = $this->pCabecalhoDANFE($x, $y, $n, $totPag);
-            $y = $this->pItensDANFE($x, $y, $nInicial, $hDispo2, $n, $totPagItensLoop, $hCabecItens, $hasTagMed);
+            $y = $this->pItensDANFE($x, $y, $nInicial, $hDispo2, $n, $totPagItensLoop, $hCabecItens, $hasTagMed, $hasTagICMSST);
 
             if ($this->orientacao == 'P') {
                 $this->pRodape($xInic, $y + 4);
