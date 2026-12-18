@@ -533,9 +533,8 @@ class DanfeV2 extends Danfe
      * Bloco de Impostos do DANFE adaptado para a NT 2026.010
      *
      * Inclui:
-     * 1. Total dos Produtos e Total da Nota
-     * 2. Total do ICMS / IPI
-     * 3. Total do IBS / CBS / IS
+     * 1. Cálculo do Imposto (3 linhas fixas: ICMS, II, DIFAL/FCP, PIS/COFINS, Produtos/Frete/Desp/IPI/Nota, FCP/ST e ICMS Monofásico)
+     * 2. Total do IBS / CBS / IS (com linha condicional para IBS/CBS Monofásico)
      *
      * @param float $x
      * @param float $y
@@ -555,70 +554,56 @@ class DanfeV2 extends Danfe
         $aFontTitulo = array('font' => $this->fontePadrao, 'size' => 7, 'style' => 'B');
 
         // #####################################################################
-        // BLOCO 1: TOTAL DOS PRODUTOS E TOTAL DA NOTA
+        // BLOCO 1: CÁLCULO DO IMPOSTO (3 LINHAS FIXAS)
         // #####################################################################
-        $this->pTextBox($x, $y, $maxW, 8, 'TOTAL DOS PRODUTOS E TOTAL DA NOTA', $aFontTitulo, 'T', 'L', 0, '');
+        $this->pTextBox($x, $y, $maxW, 8, 'CÁLCULO DO IMPOSTO', $aFontTitulo, 'T', 'L', 0, '');
         $y += 3;
+        $w9 = $maxW / 9;
+
+        // Linha 1 (9 colunas)
+        $x = $this->pImpostoFieldBox($x, $y, $w9, $h, 'BC ICMS', $this->pGetIcmsTotFormatted('vBC'));
+        $x = $this->pImpostoFieldBox($x, $y, $w9, $h, 'VALOR ICMS', $this->pGetIcmsTotFormatted('vICMS'));
+        $x = $this->pImpostoFieldBox($x, $y, $w9, $h, 'BC ICMS ST', $this->pGetIcmsTotFormatted('vBCST'));
+        $x = $this->pImpostoFieldBox($x, $y, $w9, $h, 'VALOR ICMS ST', $this->pGetIcmsTotFormatted('vST'));
+        $x = $this->pImpostoFieldBox($x, $y, $w9, $h, 'VALOR II', $this->pGetIcmsTotFormatted('vII'));
+        $x = $this->pImpostoFieldBox($x, $y, $w9, $h, 'ICMS UF REMET.', $this->pGetIcmsTotFormatted('vICMSUFRemet'));
+        $x = $this->pImpostoFieldBox($x, $y, $w9, $h, 'FCP UF DEST.', $this->pGetIcmsTotFormatted('vFCPUFDest'));
+        $x = $this->pImpostoFieldBox($x, $y, $w9, $h, 'VALOR PIS', $this->pGetIcmsTotFormatted('vPIS'));
+        $x = $this->pImpostoFieldBox($x, $y, $w9, $h, 'TOTAL PRODUTOS', $this->pGetIcmsTotFormatted('vProd'));
+
+        // Linha 2 (9 colunas)
+        $y += $h;
+        $x = $x_inicial;
+
+        $vOutroVal = $this->ICMSTot ? (float)$this->pSimpleGetValue($this->ICMSTot, 'vOutro') : 0.0;
+        $vIPIDevolVal = $this->ICMSTot ? (float)$this->pSimpleGetValue($this->ICMSTot, 'vIPIDevol') : 0.0;
+        $vOutroFormatado = $this->pFormatCurrency($vOutroVal + $vIPIDevolVal);
+        $vNFFormatado = $this->pFormatCurrency($this->pGetValorTotalNota());
+
+        $x = $this->pImpostoFieldBox($x, $y, $w9, $h, 'FRETE', $this->pGetIcmsTotFormatted('vFrete'));
+        $x = $this->pImpostoFieldBox($x, $y, $w9, $h, 'SEGURO', $this->pGetIcmsTotFormatted('vSeg'));
+        $x = $this->pImpostoFieldBox($x, $y, $w9, $h, 'DESCONTO', $this->pGetIcmsTotFormatted('vDesc'));
+        $x = $this->pImpostoFieldBox($x, $y, $w9, $h, 'OUTRAS DESP.', $vOutroFormatado);
+        $x = $this->pImpostoFieldBox($x, $y, $w9, $h, 'VALOR IPI', $this->pGetIcmsTotFormatted('vIPI'));
+        $x = $this->pImpostoFieldBox($x, $y, $w9, $h, 'ICMS UF DEST.', $this->pGetIcmsTotFormatted('vICMSUFDest'));
+        $x = $this->pImpostoFieldBox($x, $y, $w9, $h, 'TOTAL TRIBUTOS', $this->pGetIcmsTotFormatted('vTotTrib'));
+        $x = $this->pImpostoFieldBox($x, $y, $w9, $h, 'VALOR COFINS', $this->pGetIcmsTotFormatted('vCOFINS'));
+        $x = $this->pImpostoFieldBox($x, $y, $w9, $h, 'TOTAL DA NOTA', $vNFFormatado, true);
+
+        // Linha 3 (6 colunas): FCP, FCP ST e ICMS Monofásico
+        $y += $h;
+        $x = $x_inicial;
         $w6 = $maxW / 6;
 
-        $x = $this->pImpostoDanfeHelper($x, $y, $w6, $h, "VALOR TOTAL DOS PRODUTOS", "vProd");
-        $x = $this->pImpostoDanfeHelper($x, $y, $w6, $h, "VALOR DO FRETE", "vFrete");
-        $x = $this->pImpostoDanfeHelper($x, $y, $w6, $h, "VALOR DO SEGURO", "vSeg");
-        $x = $this->pImpostoDanfeHelper($x, $y, $w6, $h, "DESCONTO", "vDesc");
-
-        if ($this->ICMSTot && $this->ICMSTot->getElementsByTagName('vIPIDevol')->length > 0) {
-            $vIPIDevol = (float)$this->ICMSTot->getElementsByTagName('vIPIDevol')->item(0)->nodeValue;
-            if ($vIPIDevol != 0.00) {
-                $vOutroNode = $this->ICMSTot->getElementsByTagName('vOutro')->item(0);
-                if ($vOutroNode) {
-                    $vOutroNode->nodeValue = (float)$vOutroNode->nodeValue + $vIPIDevol;
-                }
-            }
-        }
-
-        $x = $this->pImpostoDanfeHelper($x, $y, $w6, $h, "OUTRAS DESPESAS", "vOutro");
-        $x = $this->pImpostoDanfeHelper($x, $y, $w6, $h, "VALOR TOTAL DA NOTA", "vNF");
+        $x = $this->pImpostoFieldBox($x, $y, $w6, $h, 'FCP', $this->pGetIcmsTotFormatted('vFCP'));
+        $x = $this->pImpostoFieldBox($x, $y, $w6, $h, 'FCP ST', $this->pGetIcmsTotFormatted('vFCPST'));
+        $x = $this->pImpostoFieldBox($x, $y, $w6, $h, 'BC ICMS MONO', $this->pGetIcmsTotFormatted('qBCMono'));
+        $x = $this->pImpostoFieldBox($x, $y, $w6, $h, 'ICMS MONO', $this->pGetIcmsTotFormatted('vICMSMono'));
+        $x = $this->pImpostoFieldBox($x, $y, $w6, $h, 'BC MONO RET.', $this->pGetIcmsTotFormatted('qBCMonoReten', 'qBCMonoRet'));
+        $x = $this->pImpostoFieldBox($x, $y, $w6, $h, 'ICMS MONO RET.', $this->pGetIcmsTotFormatted('vICMSMonoReten', 'vICMSMonoRet'));
 
         // #####################################################################
-        // BLOCO 2: TOTAL DO ICMS / IPI
-        // #####################################################################
-        $y += $h + 1;
-        $x = $x_inicial;
-        $this->pTextBox($x, $y, $maxW, 8, 'TOTAL DO ICMS / IPI', $aFontTitulo, 'T', 'L', 0, '');
-        $y += 3;
-        $w5 = $maxW / 5;
-
-        // Linha 1: ICMS normal, ICMS ST e IPI
-        $x = $this->pImpostoDanfeHelper($x, $y, $w5, $h, "BASE DE CÁLCULO DO ICMS", "vBC");
-        $x = $this->pImpostoDanfeHelper($x, $y, $w5, $h, "VALOR DO ICMS", "vICMS");
-        $x = $this->pImpostoDanfeHelper($x, $y, $w5, $h, "BASE DE CÁLCULO DO ICMS ST", "vBCST");
-        $x = $this->pImpostoDanfeHelper($x, $y, $w5, $h, "VALOR DO ICMS ST", "vST");
-        $x = $this->pImpostoDanfeHelper($x, $y, $w5, $h, "VALOR DO IPI", "vIPI");
-
-        // Linha 2 (Facultativa/Condicional): FCP e DIFAL
-        if ($this->pTemFcpOuDifal()) {
-            $y += $h;
-            $x = $x_inicial;
-            $w4 = $maxW / 4;
-            $x = $this->pImpostoDanfeHelper($x, $y, $w4, $h, "VALOR DO FCP", "vFCP");
-            $x = $this->pImpostoDanfeHelper($x, $y, $w4, $h, "VALOR DO FCP RETIDO POR ST", "vFCPST");
-            $x = $this->pImpostoDanfeHelper($x, $y, $w4, $h, "VALOR DO DIFAL NA UF DE DESTINO", "vICMSUFDest");
-            $x = $this->pImpostoDanfeHelper($x, $y, $w4, $h, "VALOR DO FCP NA UF DE DESTINO", "vFCPUFDest");
-        }
-
-        // Linha 3 (Facultativa/Condicional): ICMS Monofásico (NT 2026.010)
-        if ($this->pTemIcmsMonofasico()) {
-            $y += $h;
-            $x = $x_inicial;
-            $w4 = $maxW / 4;
-            $x = $this->pImpostoDanfeHelper($x, $y, $w4, $h, "BC DO ICMS MONOFÁSICO", "qBCMono");
-            $x = $this->pImpostoDanfeHelper($x, $y, $w4, $h, "VALOR DO ICMS MONOFÁSICO", "vICMSMono");
-            $x = $this->pImpostoDanfeHelper($x, $y, $w4, $h, "BC DO ICMS MONOFÁSICO POR RETENÇÃO", "qBCMonoReten");
-            $x = $this->pImpostoDanfeHelper($x, $y, $w4, $h, "VALOR DO ICMS MONOFÁSICO POR RETENÇÃO", "vICMSMonoReten");
-        }
-
-        // #####################################################################
-        // BLOCO 3: TOTAL DO IBS / CBS / IS (NT 2026.010)
+        // BLOCO 2: TOTAL DO IBS / CBS / IS (NT 2026.010)
         // #####################################################################
         $y += $h + 1;
         $x = $x_inicial;
@@ -763,6 +748,50 @@ class DanfeV2 extends Danfe
         $vCBSMonoRetenVal = trim((string)$this->pSimpleGetValue($gMono, "vCBSMonoReten"));
 
         return ($vIBSMonoVal !== '' || $vCBSMonoVal !== '' || $vIBSMonoRetenVal !== '' || $vCBSMonoRetenVal !== '');
+    }
+
+    /**
+     * Obtém valor numérico de uma tag do ICMSTot formatado em moeda (com suporte a tag de fallback).
+     *
+     * @param string      $tag
+     * @param string|null $fallbackTag
+     * @return string
+     */
+    protected function pGetIcmsTotFormatted($tag, $fallbackTag = null)
+    {
+        if (!$this->ICMSTot) {
+            return '0,00';
+        }
+
+        $valor = trim((string)$this->pSimpleGetValue($this->ICMSTot, $tag));
+        if ($valor === '' && $fallbackTag !== null) {
+            $valor = trim((string)$this->pSimpleGetValue($this->ICMSTot, $fallbackTag));
+        }
+
+        return $this->pFormatCurrency($valor);
+    }
+
+    /**
+     * Helper para desenhar célula do bloco Cálculo do Imposto (otimizado para até 9 colunas).
+     *
+     * @param float  $x
+     * @param float  $y
+     * @param float  $w
+     * @param float  $h
+     * @param string $titulo
+     * @param string $valor
+     * @param bool   $destaque
+     * @return float Próximo X
+     */
+    protected function pImpostoFieldBox($x, $y, $w, $h, $titulo, $valor, $destaque = false)
+    {
+        $aFontLabel = array('font' => $this->fontePadrao, 'size' => 5.5, 'style' => '');
+        $aFontValue = array('font' => $this->fontePadrao, 'size' => 8.5, 'style' => $destaque ? 'B' : '');
+
+        $this->pTextBox($x, $y, $w, $h, $titulo, $aFontLabel, 'T', 'L', 1, '');
+        $this->pTextBox($x, $y, $w, $h, $valor, $aFontValue, 'B', 'R', 0, '');
+
+        return ($x + $w);
     }
 
     /**
@@ -1569,13 +1598,7 @@ class DanfeV2 extends Danfe
 
         $hdestinatario = 25;
         $hduplicatas = 12;
-        $himposto = 35; // Total Produtos + Total ICMS/IPI + Total IBS/CBS/IS
-        if ($this->pTemFcpOuDifal()) {
-            $himposto += 7;
-        }
-        if ($this->pTemIcmsMonofasico()) {
-            $himposto += 7;
-        }
+        $himposto = 35; // Cálculo do Imposto (3 linhas fixas) + Total IBS/CBS/IS
         if ($this->pTemIbsCbsMonofasico()) {
             $himposto += 7;
         }
